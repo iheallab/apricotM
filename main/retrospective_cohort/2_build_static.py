@@ -692,6 +692,19 @@ diagnoses["cci"] = diagnoses.sum(axis=1)
 
 diagnoses = diagnoses.reset_index()
 
+# Get the 17 comorbidity feature names
+comorbid = list(map_comob.keys())
+
+# Add any missing comorbidity columns
+for col in comorbid:
+    if col not in diagnoses.columns:
+        diagnoses[col] = 0
+
+def convert_to_one(value):
+    return 1 if value > 1 else value
+
+diagnoses[comorbid] = diagnoses[comorbid].applymap(convert_to_one)
+
 bmi = pd.read_csv("%s/mimic/height_weight.csv" % DATA_DIR)
 bmi = pd.concat([bmi, pd.read_csv("%s/mimic/height_weight_conv.csv" % DATA_DIR)])
 
@@ -732,18 +745,25 @@ admissions = pd.read_csv(
 patients = patients.merge(admissions, on=["subject_id"], how="inner")
 
 admissions = pd.read_csv(
-    "%s/mimic/icustays.csv" % DATA_DIR, usecols=["subject_id", "stay_id"]
+    f"{DATA_DIR}/mimic/icustays.csv",
+    usecols=["subject_id", "hadm_id", "stay_id"]
 )
 
-static_mimic = admissions.merge(patients, how="inner", on=["subject_id"])
+static_mimic = admissions.merge(
+    patients, how="inner", on="subject_id"
+)
 
-bmi = bmi[bmi["stay_id"].isin(icustay_ids)]
+static_mimic = static_mimic.merge(
+    bmi[["stay_id", "bmi"]],
+    how="left",
+    on="stay_id"
+)
 
-bmi = bmi[["hadm_id", "stay_id", "bmi"]]
-
-static_mimic = static_mimic.merge(bmi, how="outer", on=["stay_id"])
-
-static_mimic = static_mimic.merge(diagnoses, how="outer", on=["subject_id", "hadm_id"])
+static_mimic = static_mimic.merge(
+    diagnoses,
+    how="left",
+    on=["subject_id", "hadm_id"]
+)
 
 static_mimic = static_mimic[static_mimic["stay_id"].isin(icustay_ids)]
 
